@@ -1,8 +1,12 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from sqlmodel import text
+from sqlmodel.ext.asyncio.session import AsyncSession
+from fastapi import FastAPI, status, HTTPException, Depends
+from fastapi.responses import JSONResponse
 
-from app.db.main import init_db
+from app.db.main import init_db, get_session
+from app.db.redis import token_blocklist
 from app.books.routes import book_router
 from app.auth.routes import auth_router
 from app.reviews.routes import review_route
@@ -35,7 +39,7 @@ app = FastAPI(
     description=description,
     version=version,
     lifespan=life_span,
-    terms_of_service="MIT: https://example.com",
+    terms_of_service="https://example.com",
     docs_url=f"/api/{version}/docs",
     redoc_url=f"/api/{version}/redoc",
     contact={"Author": "Luke", "email": "Bssn007@duck.com"}
@@ -45,6 +49,18 @@ app = FastAPI(
 register_all_errors(app)
 # 注册中间件
 register_all_middleware(app)
+
+@app.get("/healthz")
+async def health_check(session: AsyncSession = Depends(get_session)):
+    try:
+        await session.exec(text("SELECT 1"))  # 检查数据库
+        await token_blocklist.ping()            # 检查 Redis
+        return {"status": "ok", "version": version}
+    except Exception:
+        return JSONResponse(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            content={"status": "unavailable", "version": version}
+        )
 
 app.include_router(book_router, prefix=f"{version_prefix}/book", tags=["book"])
 app.include_router(auth_router, prefix=f"{version_prefix}/auth", tags=["auth"])
