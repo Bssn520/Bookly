@@ -55,7 +55,10 @@ async def health_check(session: AsyncSession = Depends(get_session)):
     try:
         await session.exec(text("SELECT 1"))  # 检查数据库
         await token_blocklist.ping()            # 检查 Redis
-        return {"status": "ok", "version": version}
+        return JSONResponse(
+            status_code=status.HTTP_200_OK,
+            content={"status": "ok", "version": version}
+        )
     except Exception:
         return JSONResponse(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
